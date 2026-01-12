@@ -1,3 +1,4 @@
+import "dotenv/config";
 import { prisma } from "../src/client";
 
 const quizzes = [
@@ -129,6 +130,12 @@ const quizzes = [
 ];
 
 const main = async () => {
+  if (!process.env.DATABASE_URL) {
+    throw new Error("DATABASE_URL is not set. Copy .env.example to .env and update it.");
+  }
+
+  console.log(`Seeding database at ${process.env.DATABASE_URL}`);
+
   await prisma.notification.deleteMany();
   await prisma.answer.deleteMany();
   await prisma.attempt.deleteMany();
@@ -162,6 +169,9 @@ const main = async () => {
       },
     });
   }
+
+  const [quizCount, userCount] = await Promise.all([prisma.quiz.count(), prisma.user.count()]);
+  console.log({ quizCount, userCount });
 };
 
 main()

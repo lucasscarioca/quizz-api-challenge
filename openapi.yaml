@@ -1,0 +1,491 @@
+openapi: 3.0.3
+info:
+  title: Quizz API
+  version: 1.0.0
+  description: AI Development Quiz API (Express + Prisma + Postgres + Redis + BullMQ)
+
+servers:
+  - url: http://localhost:3000
+
+paths:
+  /health:
+    get:
+      summary: Health check
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                required: [status]
+
+  /quizzes:
+    get:
+      summary: List quizzes
+      responses:
+        "200":
+          description: Quiz list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  quizzes:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/QuizSummary"
+                required: [quizzes]
+    post:
+      summary: Create quiz
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateQuizRequest"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  quiz:
+                    $ref: "#/components/schemas/QuizDetail"
+                required: [quiz]
+
+  /quizzes/{quizId}:
+    get:
+      summary: Get quiz details (no correct answers)
+      parameters:
+        - $ref: "#/components/parameters/QuizId"
+      responses:
+        "200":
+          description: Quiz detail
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  quiz:
+                    $ref: "#/components/schemas/QuizDetail"
+                required: [quiz]
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /quizzes/{quizId}/attempts:
+    post:
+      summary: Start a new attempt
+      parameters:
+        - $ref: "#/components/parameters/QuizId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartAttemptRequest"
+      responses:
+        "201":
+          description: Attempt started
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  attempt:
+                    $ref: "#/components/schemas/AttemptSummary"
+                  quiz:
+                    $ref: "#/components/schemas/QuizDetail"
+                required: [attempt, quiz]
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /attempts/{attemptId}/submit:
+    post:
+      summary: Submit answers and score attempt
+      parameters:
+        - $ref: "#/components/parameters/AttemptId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmitAttemptRequest"
+      responses:
+        "200":
+          description: Submission result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubmitAttemptResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /users/{userId}/attempts:
+    get:
+      summary: Get attempts for user
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "200":
+          description: Attempts
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  attempts:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AttemptListItem"
+                required: [attempts]
+
+  /attempts/{attemptId}:
+    get:
+      summary: Get attempt details
+      parameters:
+        - $ref: "#/components/parameters/AttemptId"
+      responses:
+        "200":
+          description: Attempt details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  attempt:
+                    $ref: "#/components/schemas/AttemptDetail"
+                required: [attempt]
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /users/{userId}/stats:
+    get:
+      summary: Get user stats
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "200":
+          description: Stats
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  stats:
+                    $ref: "#/components/schemas/UserStats"
+                required: [stats]
+
+components:
+  parameters:
+    QuizId:
+      name: quizId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    AttemptId:
+      name: attemptId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    BadRequest:
+      description: Bad request
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFound:
+      description: Not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+        details:
+          type: object
+      required: [error]
+
+    QuizSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        description:
+          type: string
+      required: [id, title, description]
+
+    QuizOption:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        text:
+          type: string
+      required: [id, text]
+
+    QuizQuestion:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        prompt:
+          type: string
+        order:
+          type: integer
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuizOption"
+      required: [id, prompt, order, options]
+
+    QuizDetail:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        description:
+          type: string
+        questions:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuizQuestion"
+      required: [id, title, description, questions]
+
+    CreateQuizRequest:
+      type: object
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        questions:
+          type: array
+          items:
+            $ref: "#/components/schemas/CreateQuestion"
+      required: [title, description, questions]
+
+    CreateQuestion:
+      type: object
+      properties:
+        prompt:
+          type: string
+        explanation:
+          type: string
+        order:
+          type: integer
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/CreateOption"
+      required: [prompt, explanation, order, options]
+
+    CreateOption:
+      type: object
+      properties:
+        text:
+          type: string
+        isCorrect:
+          type: boolean
+      required: [text, isCorrect]
+
+    StartAttemptRequest:
+      type: object
+      properties:
+        userId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+      description: Provide userId OR name+email.
+
+    AttemptSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        quizId:
+          type: string
+          format: uuid
+        startedAt:
+          type: string
+          format: date-time
+      required: [id, userId, quizId, startedAt]
+
+    SubmitAttemptRequest:
+      type: object
+      properties:
+        answers:
+          type: array
+          items:
+            $ref: "#/components/schemas/AnswerInput"
+      required: [answers]
+
+    AnswerInput:
+      type: object
+      properties:
+        questionId:
+          type: string
+          format: uuid
+        optionId:
+          type: string
+          format: uuid
+      required: [questionId, optionId]
+
+    SubmitAttemptResponse:
+      type: object
+      properties:
+        attemptId:
+          type: string
+          format: uuid
+        quizId:
+          type: string
+          format: uuid
+        completedAt:
+          type: string
+          format: date-time
+        score:
+          $ref: "#/components/schemas/ScoreResponse"
+      required: [attemptId, quizId, completedAt, score]
+
+    ScoreResponse:
+      type: object
+      properties:
+        correctCount:
+          type: integer
+        totalQuestions:
+          type: integer
+        percentage:
+          type: integer
+        feedback:
+          type: string
+        breakdown:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScoreBreakdown"
+      required: [correctCount, totalQuestions, percentage, feedback, breakdown]
+
+    ScoreBreakdown:
+      type: object
+      properties:
+        questionId:
+          type: string
+          format: uuid
+        isCorrect:
+          type: boolean
+        explanation:
+          type: string
+      required: [questionId, isCorrect, explanation]
+
+    AttemptListItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        quizId:
+          type: string
+          format: uuid
+        quizTitle:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+        score:
+          type: integer
+          nullable: true
+        percentage:
+          type: integer
+          nullable: true
+      required: [id, quizId, quizTitle, startedAt]
+
+    AttemptDetail:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        quizId:
+          type: string
+          format: uuid
+        quizTitle:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+        score:
+          type: integer
+          nullable: true
+        totalQuestions:
+          type: integer
+          nullable: true
+        percentage:
+          type: integer
+          nullable: true
+        breakdown:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScoreBreakdown"
+      required: [id, userId, quizId, quizTitle, startedAt, breakdown]
+
+    UserStats:
+      type: object
+      properties:
+        totalAttempts:
+          type: integer
+        averageScore:
+          type: integer
+      required: [totalAttempts, averageScore]

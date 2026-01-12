@@ -1,0 +1,106 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+model User {
+  id        String    @id @default(uuid())
+  name      String
+  email     String    @unique
+  createdAt DateTime  @default(now())
+  attempts  Attempt[]
+}
+
+model Quiz {
+  id          String     @id @default(uuid())
+  title       String
+  description String
+  createdAt   DateTime   @default(now())
+  questions   Question[]
+  attempts    Attempt[]
+}
+
+model Question {
+  id          String   @id @default(uuid())
+  quizId      String
+  prompt      String
+  explanation String
+  order       Int
+  createdAt   DateTime @default(now())
+
+  quiz     Quiz     @relation(fields: [quizId], references: [id])
+  options  Option[]
+  answers  Answer[]
+
+  @@index([quizId])
+}
+
+model Option {
+  id         String   @id @default(uuid())
+  questionId String
+  text       String
+  isCorrect  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  question Question @relation(fields: [questionId], references: [id])
+  answers  Answer[]
+
+  @@index([questionId])
+}
+
+model Attempt {
+  id            String         @id @default(uuid())
+  userId        String
+  quizId        String
+  startedAt     DateTime       @default(now())
+  completedAt   DateTime?
+  score         Int?
+  totalQuestions Int?
+  percentage    Float?
+  createdAt     DateTime       @default(now())
+
+  user          User           @relation(fields: [userId], references: [id])
+  quiz          Quiz           @relation(fields: [quizId], references: [id])
+  answers       Answer[]
+  notification  Notification?
+
+  @@index([userId])
+  @@index([quizId])
+}
+
+model Answer {
+  id         String   @id @default(uuid())
+  attemptId  String
+  questionId String
+  optionId   String
+  isCorrect  Boolean
+  createdAt  DateTime @default(now())
+
+  attempt  Attempt  @relation(fields: [attemptId], references: [id])
+  question Question @relation(fields: [questionId], references: [id])
+  option   Option   @relation(fields: [optionId], references: [id])
+
+  @@index([attemptId])
+  @@index([questionId])
+}
+
+model Notification {
+  id         String              @id @default(uuid())
+  attemptId  String              @unique
+  status     NotificationStatus  @default(PENDING)
+  lastError  String?
+  createdAt  DateTime            @default(now())
+  updatedAt  DateTime            @updatedAt
+
+  attempt Attempt @relation(fields: [attemptId], references: [id])
+}
